@@ -33,11 +33,11 @@ dotnet build Sme.Platform.slnx
 dotnet test Sme.Platform.slnx
 ```
 
-`dotnet test` succeeds with no tests. Each `tests/<Service>` project is intentionally empty until a later card adds behavior.
+The Identity tests are integration tests: they need a reachable Postgres, create a database per run and drop it afterwards. They connect with `SME_TEST_ADMIN_CONNECTION`, defaulting to the Compose placeholders below (`Host=localhost;Port=5432;Database=postgres;Username=sme;Password=change-me`). The login must be allowed to create databases and roles, which the Compose superuser is. The other `tests/<Service>` projects are intentionally empty until their cards add behavior.
 
 ## CI
 
-GitHub Actions runs on every pull request and every push to `main`. The job is named **Build and test**. It restores, builds, and tests `Sme.Platform.slnx` with the .NET SDK from `global.json`, then runs `docker compose config`. The job is limited to 8 minutes.
+GitHub Actions runs on every pull request and every push to `main`. The job is named **Build and test**. It starts a Postgres 18 service with the Compose placeholder credentials, restores, builds, and tests `Sme.Platform.slnx` with the .NET SDK from `global.json`, then runs `docker compose config`. The job is limited to 8 minutes.
 
 A pull request whose tests fail cannot be merged once the repository owner has required the **Build and test** check on the target branch. That setting is documented in `docs/branch-protection-for-owner.md` and is applied by the owner, not by this change.
 
@@ -69,29 +69,51 @@ Stop it with `docker compose down`. Add `-v` to drop the data volume.
 dotnet run --project src/Identity
 ```
 
-`GET http://localhost:5081/health` returns the service name. The ports are listed in the layout above and in each project's `Properties/launchSettings.json`. Services do not connect to Postgres yet.
+`GET http://localhost:5081/health` returns the service name. The ports are listed in the layout above and in each project's `Properties/launchSettings.json`.
+
+Identity connects to Postgres (UC-006). `appsettings.Development.json` points at the Compose database; other environments set `Database__ConnectionString`. On start the service applies its SQL migrations from `src/Identity/Migrations`, which create the `identity` schema, the `sme_app` role and the tenants table with row-level security. The login role therefore needs CREATEROLE the first time, or an operator creates `sme_app` beforehand. The other services do not connect to Postgres yet.
+
+```bash
+curl -s -X POST localhost:5081/tenants/ -H 'content-type: application/json' -d '{"name":"Amman Bakery"}'
+curl -s localhost:5081/tenants/<id> -H 'X-Tenant-Id: <id>'
+```
+
+Branches (UC-008) belong to the tenant in the header. Opening hours are a map of `mon` to `sun` to a list of `{"open":"HH:mm","close":"HH:mm"}` intervals; a missing day is closed.
+
+```bash
+curl -s -X POST localhost:5081/branches/ -H 'X-Tenant-Id: <id>' -H 'content-type: application/json' \
+  -d '{"name":"Abdoun","hours":{"thu":[{"open":"16:00","close":"23:00"}],"fri":[{"open":"13:00","close":"15:00"},{"open":"16:00","close":"23:30"}]}}'
+curl -s localhost:5081/branches/ -H 'X-Tenant-Id: <id>'
+```
+
+Sign-in (UC-007) is by phone and one-time code. Registration takes the owner's phone (`ownerPhone`, international form, or a Jordanian `07...` number). In Development the code is not sent anywhere: the **fake sender** logs it (`OTP for +9627...: 123456`). The token carries the tenant and module claims (ADR-0012); send it as a bearer token and the service reads the tenant from it.
+
+```bash
+curl -s -X POST localhost:5081/tenants/ -H 'content-type: application/json' -d '{"name":"Amman Bakery","ownerPhone":"0791234567"}'
+curl -s -X POST localhost:5081/auth/otp/request -H 'content-type: application/json' -d '{"phone":"0791234567"}'
+curl -s -X POST localhost:5081/auth/otp/verify  -H 'content-type: application/json' -d '{"phone":"0791234567","code":"<code from the log>"}'
+curl -s localhost:5081/auth/me -H 'Authorization: Bearer <accessToken>'
+```
+
+Codes live five minutes, allow five wrong attempts, and a phone may request three per ten minutes. A phone that belongs to several businesses gets a 409 listing them and passes `tenantId` on the next verify.
+
+The `X-Tenant-Id` header is a Development stand-in for the token's tenant claim (`Tenancy:AllowHeader`); a request for any other tenant's id is a 404. `Jwt:SigningKey` has a placeholder in `appsettings.Development.json`; every other environment must set its own key of at least 32 bytes.
 
 ## Not in this skeleton
 
-- Architecture docs and ADRs (UC-003)
-- Product behavior: tenants, row-level security, phone OTP, the gateway auth check, the outbox, App Insights
+- Product behavior beyond tenants, branches and sign-in: users and roles, the gateway auth check, the outbox, App Insights
 - Container images for the .NET services
 - The web and mobile clients (UC-018, UC-019)
 
 ## Decisions
 
-- **.NET 10 (`net10.0`).** Latest LTS at the time of the skeleton. .NET 8 is out of support.
-- **Solution format is `slnx`.** That is what `dotnet new sln` writes on the .NET 10 SDK.
-- **xUnit** for test projects, with versions centralized in `Directory.Packages.props`.
-- **One local Postgres 18 instance and one database.** No schemas or roles yet. Services are not containerized; Compose is the shared database, and `dotnet run` starts a service.
-- **Platform is not an HTTP service.** Gateway, Identity, Notifications, Audit, Billing, and Templates are the service projects. Platform cross-cutting code belongs in `Sme.BuildingBlocks`.
-- **HTTP only on localhost.** Dev HTTPS certificates are not required for the skeleton.
+Decisions are recorded in [`docs/adr/`](docs/adr/README.md) and summarized in [`docs/architecture.md`](docs/architecture.md). The ones the skeleton already follows are .NET 10 with `slnx` (ADR-0002), one project per service with no references between services (ADR-0003), xUnit with central package versions (ADR-0004), one local Postgres through Compose (ADR-0005), and HTTP only on localhost (ADR-0006).
 
 ## Open decisions
 
-These need the owner before later cards lock them in. UC-003 is the place to record the answers as ADRs.
+These are written as **Proposed** ADRs and need the owner before the card that depends on them starts:
 
-- Database-per-service, schema-per-service, or one shared database once services start storing data.
-- Whether each service gets its own image in Compose before the Azure staging environment (UC-013).
-- Whether the classic `.sln` format is required for a tool that cannot read `slnx`.
-- The repository license. There is no `LICENSE` file yet.
+- Database ownership per service, before UC-006 (ADR-0008).
+- Container images for services before Staging, before UC-013 (ADR-0009).
+- Whether a classic `.sln` is needed next to `slnx` (ADR-0010).
+- The repository license (ADR-0011).
