@@ -1,6 +1,6 @@
 # ADR-0008: Database ownership per service
 
-**Status:** Proposed. Needs the owner (علي) before UC-006 starts.
+**Status:** Accepted — علي chose schema-per-service (option B) on 2026-11-12.
 **Date:** 2026-11-12
 **Card:** UC-003 (blocks UC-006)
 
@@ -14,7 +14,7 @@ Services share one Postgres instance locally (ADR-0005). The first card that sto
 | B. One database, one schema per service | `identity.*`, `billing.*`, and so on. Each service's role has rights only on its schema. | Keeps one Compose instance and one connection string per service. Boundary enforced by grants. Can move a schema to its own database later. | Cross-service joins are possible for a superuser, so reviews must still watch for them. |
 | C. One database per service | Separate databases, separate roles. | Hardest boundary. Matches separate deployment. | Six databases locally and in Staging. Cross-service reporting needs events or a separate store from day one. |
 
-## Decision (proposed)
+## Decision
 
 Option B: one database, one schema per service, one Postgres role per service with rights only on its own schema. Row-level security (ADR-0007) is applied within each schema. Migrations are owned by the service and live in its project.
 
@@ -23,4 +23,4 @@ Option B: one database, one schema per service, one Postgres role per service wi
 - UC-006 creates the `identity` schema and role, and the first migration tooling. Later services copy that pattern.
 - Staging (UC-013) provisions one database and six roles.
 - Moving a service to its own database later is a schema move, not a rewrite.
-- UC-006 was implemented on this proposed option so the Identity work could proceed: the `identity` schema and the `sme_app` role are created by `src/Identity/Migrations/0001_tenants.sql`. The record stays **Proposed** until the owner confirms. If the owner picks A or C, that migration and the SQL in `TenantRepository` are the only places the schema name appears.
+- UC-006 was implemented on this proposed option so the Identity work could proceed: the `identity` schema and the `sme_app` role are created by `src/Identity/Migrations/0001_tenants.sql`. The owner has since confirmed option B.

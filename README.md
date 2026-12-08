@@ -113,7 +113,6 @@ Decisions are recorded in [`docs/adr/`](docs/adr/README.md) and summarized in [`
 
 These are written as **Proposed** ADRs and need the owner before the card that depends on them starts:
 
-- Database ownership per service, before UC-006 (ADR-0008).
 - Container images for services before Staging, before UC-013 (ADR-0009).
 - Whether a classic `.sln` is needed next to `slnx` (ADR-0010).
 - The repository license (ADR-0011).

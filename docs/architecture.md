@@ -46,7 +46,7 @@ Today the Gateway forwards nothing, and each service validates the token itself 
 
 Local development uses one Postgres 18 instance started by `docker-compose.yml`, with the placeholder credentials listed in `README.md`. Identity is the first service that stores data (UC-006).
 
-How data is split between services (one database per service, one schema per service, or one shared database) is still [ADR-0008](adr/0008-database-ownership-per-service.md), status Proposed. UC-006 was built on its proposed option, one schema per service: Identity owns the `identity` schema, created by its own migrations. If the owner chooses another option, the schema prefix in Identity's migration and SQL is the only thing that moves.
+Data is split one schema per service in one database ([ADR-0008](adr/0008-database-ownership-per-service.md), Accepted): Identity owns the `identity` schema, created by its own migrations.
 
 Tenant isolation is row-level (ADR-0007). The pieces in `Sme.BuildingBlocks`:
 
@@ -87,7 +87,6 @@ Accepted and proposed decisions are in [`adr/`](adr/README.md). The short list:
 - ADR-0005 One local Postgres through Compose; services run with `dotnet run`.
 - ADR-0006 HTTP only on localhost for development.
 - ADR-0007 Row-level tenant isolation in Postgres.
-- ADR-0008 Database ownership per service (proposed, needs the owner).
 - ADR-0009 Container images for services before Staging (proposed, needs the owner).
 - ADR-0010 Classic `.sln` alongside `slnx` (proposed, default is no).
 - ADR-0011 Repository license (proposed, needs the owner).

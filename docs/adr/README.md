@@ -11,11 +11,16 @@ One file per decision, numbered in the order they were written. A record is shor
 | [0005](0005-one-local-postgres-through-compose.md) | One local Postgres through Compose; services run with `dotnet run` | Accepted |
 | [0006](0006-http-only-on-localhost.md) | HTTP only on localhost for development | Accepted |
 | [0007](0007-row-level-tenant-isolation.md) | Row-level tenant isolation in Postgres | Accepted |
-| [0008](0008-database-ownership-per-service.md) | Database ownership per service | Proposed |
+| [0008](0008-database-ownership-per-service.md) | Database ownership per service | Accepted |
 | [0009](0009-service-images-before-staging.md) | Container images for services before Staging | Proposed |
 | [0010](0010-classic-sln-alongside-slnx.md) | Classic `.sln` alongside `slnx` | Proposed |
 | [0011](0011-repository-license.md) | Repository license | Proposed |
 | [0012](0012-platform-access-tokens.md) | Platform access tokens are HS256 JWTs issued by Identity | Accepted |
+| [0013](0013-transactional-outbox.md) | Transactional outbox for publishing events | Accepted |
+| [0014](0014-azure-service-bus.md) | Azure Service Bus as the event broker | Accepted |
+| [0015](0015-phone-otp-sign-in.md) | Phone number and one-time code sign-in, no passwords | Accepted |
+| [0016](0016-single-gateway-with-module-entitlements.md) | One API gateway enforcing module entitlements | Accepted |
+| [0017](0017-azure-staging-and-observability.md) | Azure Staging built from code, Application Insights for observability | Accepted |
 
 ## Statuses
 
