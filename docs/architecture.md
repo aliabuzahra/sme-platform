@@ -87,7 +87,13 @@ Accepted and proposed decisions are in [`adr/`](adr/README.md). The short list:
 - ADR-0005 One local Postgres through Compose; services run with `dotnet run`.
 - ADR-0006 HTTP only on localhost for development.
 - ADR-0007 Row-level tenant isolation in Postgres.
+- ADR-0008 Database ownership per service: one schema per service.
 - ADR-0009 Container images for services before Staging (proposed, needs the owner).
 - ADR-0010 Classic `.sln` alongside `slnx` (proposed, default is no).
 - ADR-0011 Repository license (proposed, needs the owner).
 - ADR-0012 Platform access tokens are HS256 JWTs issued by Identity.
+- ADR-0013 Transactional outbox for publishing events.
+- ADR-0014 Azure Service Bus as the event broker.
+- ADR-0015 Phone number and one-time code sign-in, no passwords.
+- ADR-0016 One API gateway enforcing module entitlements.
+- ADR-0017 Azure Staging built from code, Application Insights for observability.
