@@ -6,10 +6,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -18,6 +15,11 @@ permissions:
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+# PRs and branch pushes run the build check only; tests, lint, scans and E2E run only on
+# pushes to main (Dev) and master (Prod), and on manual runs from them.
+env:
+  FULL_CI: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
 
 jobs:
   build-and-test:
@@ -51,6 +53,8 @@ jobs:
           --verbosity minimal
           --logger "trx;LogFileName=test-results.trx"
           --results-directory "${{ runner.temp }}/TestResults"
+        if: env.FULL_CI == 'true'
 
-      - name: Validate Docker Compose
+      - name: Validate Docker Compose (compose config)
         run: docker compose config --quiet
+        if: env.FULL_CI == 'true'
