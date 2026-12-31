@@ -62,6 +62,59 @@ public static class IdentityDatabase
             WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
         """,
         $"GRANT SELECT, INSERT ON identity.branches TO {AppRole}",
+
+        // UC-007: module entitlements go into the sign-in token. Billing owns them later.
+        "ALTER TABLE identity.tenants ADD COLUMN IF NOT EXISTS modules text[] NOT NULL DEFAULT ARRAY['core']",
+
+        """
+        CREATE TABLE IF NOT EXISTS identity.users (
+            id         uuid PRIMARY KEY,
+            tenant_id  uuid NOT NULL REFERENCES identity.tenants (id),
+            phone      text NOT NULL CHECK (phone ~ '^\+[1-9][0-9]{7,14}$'),
+            role       text NOT NULL CHECK (role IN ('owner', 'staff')),
+            created_at timestamptz NOT NULL DEFAULT now(),
+            UNIQUE (tenant_id, phone)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS users_phone_idx ON identity.users (phone)",
+        "ALTER TABLE identity.users ENABLE ROW LEVEL SECURITY",
+        "ALTER TABLE identity.users FORCE ROW LEVEL SECURITY",
+        "DROP POLICY IF EXISTS tenant_isolation ON identity.users",
+        """
+        CREATE POLICY tenant_isolation ON identity.users
+            USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+            WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        """,
+        // Sign-in has a phone but no tenant yet: it may read, not write, that phone's memberships.
+        "DROP POLICY IF EXISTS sign_in_lookup ON identity.users",
+        """
+        CREATE POLICY sign_in_lookup ON identity.users FOR SELECT
+            USING (phone = NULLIF(current_setting('app.sign_in_phone', true), ''))
+        """,
+        $"GRANT SELECT, INSERT ON identity.users TO {AppRole}",
+
+        // One-time codes belong to a phone, not to a tenant, so the policy is on the phone.
+        """
+        CREATE TABLE IF NOT EXISTS identity.otp_codes (
+            id          uuid PRIMARY KEY,
+            phone       text NOT NULL,
+            code_hash   text NOT NULL,
+            expires_at  timestamptz NOT NULL,
+            attempts    int NOT NULL DEFAULT 0,
+            consumed_at timestamptz,
+            created_at  timestamptz NOT NULL DEFAULT now()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS otp_codes_phone_idx ON identity.otp_codes (phone, created_at DESC)",
+        "ALTER TABLE identity.otp_codes ENABLE ROW LEVEL SECURITY",
+        "ALTER TABLE identity.otp_codes FORCE ROW LEVEL SECURITY",
+        "DROP POLICY IF EXISTS sign_in_phone ON identity.otp_codes",
+        """
+        CREATE POLICY sign_in_phone ON identity.otp_codes
+            USING (phone = NULLIF(current_setting('app.sign_in_phone', true), ''))
+            WITH CHECK (phone = NULLIF(current_setting('app.sign_in_phone', true), ''))
+        """,
+        $"GRANT SELECT, INSERT, UPDATE, DELETE ON identity.otp_codes TO {AppRole}",
     ];
 
     public static async Task MigrateAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)

@@ -9,7 +9,7 @@ public sealed record Tenant(Guid Id, string Name, DateTimeOffset CreatedAt);
 public sealed class TenantStore(NpgsqlDataSource dataSource)
 {
     /// <summary>Registers a new tenant. The new tenant is its own context, which is what the insert policy requires.</summary>
-    public async Task<Tenant> CreateAsync(string name, CancellationToken cancellationToken = default)
+    public async Task<Tenant> CreateAsync(string name, string? ownerPhone = null, CancellationToken cancellationToken = default)
     {
         var id = Guid.CreateVersion7();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -24,6 +24,15 @@ public sealed class TenantStore(NpgsqlDataSource dataSource)
             await using var reader = await insert.ExecuteReaderAsync(cancellationToken);
             await reader.ReadAsync(cancellationToken);
             createdAt = reader.GetFieldValue<DateTimeOffset>(0);
+        }
+
+        if (ownerPhone is not null)
+        {
+            await using var owner = new NpgsqlCommand("INSERT INTO identity.users (id, tenant_id, phone, role) VALUES ($1, $2, $3, 'owner')", connection, transaction);
+            owner.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7() });
+            owner.Parameters.Add(new NpgsqlParameter { Value = id });
+            owner.Parameters.Add(new NpgsqlParameter { Value = ownerPhone });
+            await owner.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);

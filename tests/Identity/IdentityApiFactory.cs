@@ -5,7 +5,7 @@ using Npgsql;
 namespace Sme.Identity.Tests;
 
 /// <summary>
-/// Hosts the Identity service against a database created for this test run and dropped afterwards.
+/// Hosts the Identity service against a database created for one test class and dropped afterwards.
 /// Needs a reachable Postgres. The admin connection comes from <c>SME_TEST_ADMIN_CONNECTION</c>,
 /// defaulting to the Compose placeholders in README.md.
 /// </summary>
@@ -57,5 +57,7 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
         // this database when it registers its data source. ConfigureAppConfiguration would apply
         // too late for settings read at registration time and the tests would hit the Compose database.
         builder.UseSetting("ConnectionStrings:Postgres", ConnectionString);
+        // Every test request comes from the same address, so the per-client limit is out of the way.
+        builder.UseSetting("RateLimit:PermitsPerMinute", "100000");
     }
 }

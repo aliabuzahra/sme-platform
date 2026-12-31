@@ -13,6 +13,7 @@ One file per decision, numbered in order of creation. A record is never edited a
 | [0007](0007-single-gateway-with-module-entitlements.md) | One API gateway enforcing module entitlements | Accepted |
 | [0008](0008-azure-staging-and-observability.md) | Azure Staging built from code, Application Insights for observability | Accepted |
 | [0009](0009-repository-license.md) | Repository license | Proposed |
+| [0010](0010-platform-access-tokens.md) | Platform access tokens are HS256 JWTs issued by Identity | Proposed |
 
 ## Statuses
 

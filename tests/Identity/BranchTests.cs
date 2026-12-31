@@ -50,12 +50,12 @@ public sealed class BranchTests(IdentityApiFactory factory) : IClassFixture<Iden
         Assert.Equal(["Downtown", "Abdoun"], branches!.Select(b => b.Name));
         Assert.All(branches!, b => Assert.Equal(tenant, b.TenantId));
 
-        var abdoun = branches.Single(b => b.Name == "Abdoun");
+        var abdoun = branches!.Single(b => b.Name == "Abdoun");
         Assert.Equal(["thu", "fri"], abdoun.Hours.Keys);
         Assert.Equal(2, abdoun.Hours["fri"].Count);
         Assert.Equal(new OpenInterval("16:00", "23:30"), abdoun.Hours["fri"][1]);
 
-        var downtown = await client.GetFromJsonAsync<Branch>($"/branches/{branches.Single(b => b.Name == "Downtown").Id}");
+        var downtown = await client.GetFromJsonAsync<Branch>($"/branches/{branches!.Single(b => b.Name == "Downtown").Id}");
         Assert.Equal(Weekdays["mon"], downtown!.Hours["mon"]);
     }
 

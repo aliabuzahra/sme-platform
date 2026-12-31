@@ -1,12 +1,15 @@
+using Sme.Identity.Auth;
+
 namespace Sme.Identity.Tenants;
 
-public sealed record RegisterTenantRequest(string? Name);
+/// <summary>With an owner phone, that phone becomes the tenant's first user and can sign in (UC-007).</summary>
+public sealed record RegisterTenantRequest(string? Name, string? OwnerPhone = null);
 
 public static class TenantEndpoints
 {
     /// <summary>
-    /// Carries the caller's tenant until sign-in exists. UC-007 replaces it with the tenant claim
-    /// of a verified token, and UC-011 makes the Gateway the only caller. It is not authentication.
+    /// Development stand-in for the tenant claim of a token (see <see cref="CallerTenant"/>).
+    /// It is not authentication.
     /// </summary>
     public const string TenantHeader = "X-Tenant-Id";
 
@@ -28,9 +31,18 @@ public static class TenantEndpoints
                 });
             }
 
-            var tenant = await store.CreateAsync(name, cancellationToken);
+            string? ownerPhone = null;
+            if (request.OwnerPhone is not null && !PhoneNumber.TryNormalize(request.OwnerPhone, out ownerPhone))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["ownerPhone"] = ["Enter the owner's phone in international form, e.g. +962791234567."],
+                });
+            }
+
+            var tenant = await store.CreateAsync(name, ownerPhone, cancellationToken);
             return Results.Created($"/tenants/{tenant.Id}", tenant);
-        });
+        }).RequireRateLimiting(RateLimits.PerClient);
 
         app.MapGet("/tenants/{id:guid}", async (Guid id, HttpContext context, TenantStore store, CancellationToken cancellationToken) =>
         {
