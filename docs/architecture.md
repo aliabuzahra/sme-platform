@@ -30,7 +30,7 @@ Each service has a matching `tests/<Service>` xUnit project. See [ADR-0002](adr/
 
 - A service project never references another service project. Anything two services need goes in `Sme.BuildingBlocks`, and `Sme.BuildingBlocks` never references a service.
 - Services do not call each other over HTTP for business flows. They publish and consume **events** ([ADR-0003](adr/0003-transactional-outbox.md), [ADR-0004](adr/0004-azure-service-bus.md)). The Gateway is the only component that fans a client request into a service call.
-- Every row that belongs to a tenant carries `tenant_id`, and the database enforces isolation with row-level security ([ADR-0005](adr/0005-postgres-tenant-isolation.md)). A cross-tenant test harness runs in CI and must fail on a deliberately leaking endpoint (UC-009).
+- Every row that belongs to a tenant carries `tenant_id`, and the database enforces isolation with row-level security ([ADR-0005](adr/0005-postgres-tenant-isolation.md)). One-time codes exist before a tenant is known, so their policy is on the phone being signed in (`app.sign_in_phone`), which also lets sign-in read that phone's memberships. A cross-tenant test harness runs in CI and must fail on a deliberately leaking endpoint (UC-009).
 - No secrets in the repository or in pipeline variables; configuration comes from the environment and, on Azure, from Key Vault ([ADR-0008](adr/0008-azure-staging-and-observability.md)).
 
 ## 4. Request flow
@@ -49,7 +49,7 @@ Service (Identity, Billing, Templates, …)
 Postgres
 ```
 
-Tokens are issued by Identity after phone + OTP sign-in ([ADR-0006](adr/0006-phone-otp-sign-in.md)). A token carries `tenant_id`, the user's roles, and the modules enabled for the tenant, so the Gateway can decide without a database call. See [ADR-0007](adr/0007-single-gateway-with-module-entitlements.md).
+Tokens are issued by Identity after phone + OTP sign-in ([ADR-0006](adr/0006-phone-otp-sign-in.md); format in [ADR-0010](adr/0010-platform-access-tokens.md), proposed). Until the Gateway checks tokens (UC-011), Identity validates them itself. A token carries `tenant_id`, the user's roles, and the modules enabled for the tenant, so the Gateway can decide without a database call. See [ADR-0007](adr/0007-single-gateway-with-module-entitlements.md).
 
 ## 5. Event flow
 
@@ -100,8 +100,8 @@ Clients are not in this repository yet; the cards decide where they live.
 | UC-002 | CI | `README.md` → CI |
 | UC-003 | This document and the ADRs | — |
 | UC-006, UC-009 | Tenants and isolation | §3, §6, ADR-0005 |
-| UC-007, UC-016 | Sign-in, users and roles | §4, ADR-0006 |
-| UC-008 | Branches | §2 (Identity) |
+| UC-007, UC-016 | Sign-in (UC-007 built, no SMS delivery yet), users and roles | §4, ADR-0006, ADR-0010 (proposed), `README.md` |
+| UC-008 | Branches with opening hours (built) | §2 (Identity), `README.md` |
 | UC-011 | Gateway and entitlements | §4, ADR-0007 |
 | UC-012 | Outbox and Service Bus | §5, ADR-0003, ADR-0004 |
 | UC-013, UC-014 | Staging and observability | §7, ADR-0008 |

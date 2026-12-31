@@ -2,7 +2,7 @@
 
 One repository, one .NET project per service. Services build and run separately, and share local infrastructure through Docker Compose.
 
-This started as the repository skeleton (UC-001). The first product behavior is tenant registration in Identity (UC-006); sign-in, billing and the rest are not implemented yet.
+This started as the repository skeleton (UC-001). Identity has tenant registration (UC-006), branches (UC-008) and phone sign-in (UC-007); billing and the rest are not implemented yet.
 
 ## Layout
 
@@ -33,7 +33,7 @@ dotnet build Sme.Platform.slnx
 dotnet test Sme.Platform.slnx
 ```
 
-Identity tests (UC-006) need the local Postgres, because they prove row-level security in the database itself:
+Identity tests need the local Postgres, because they prove row-level security in the database itself:
 
 ```bash
 docker compose up -d --wait
@@ -44,11 +44,40 @@ The other `tests/<Service>` projects are intentionally empty until a later card 
 
 ## Identity: tenants (UC-006)
 
-- `POST /tenants` with `{ "name": "..." }` registers a business and returns its id.
-- `GET /tenants/{id}` with the `X-Tenant-Id` header returns the tenant only when it is the caller's own; any other id is `404`.
+- `POST /tenants` with `{ "name": "...", "ownerPhone": "0791234567" }` registers a business and returns its id. `ownerPhone` (international form, or a Jordanian `07...` number) becomes the owner who can sign in. It is optional, but a tenant registered without it has no user.
+- `GET /tenants/{id}` returns the tenant only when it is the caller's own; any other id is `404`.
 - Data lives in the `identity` schema (one schema per service). `identity.tenants` has row-level security: each request runs in a transaction as the unprivileged `identity_app` role with `app.tenant_id` set, so the database hides and refuses other tenants' rows.
-- `X-Tenant-Id` is a stand-in until sign-in (UC-007) puts the tenant in a verified token and the Gateway (UC-011) becomes the only caller. It is not authentication; do not expose Identity publicly.
+- The caller's tenant is the `tenant_id` of its bearer token. In Development only (`Tenancy:AllowHeader`), a request with no `Authorization` header may name it in `X-Tenant-Id` instead. That header is not authentication, and the service refuses to start with it enabled anywhere else.
 - In Development the service creates its schema on startup (`Database:MigrateOnStartup`) using the Compose defaults in `appsettings.Development.json`. Other environments set `ConnectionStrings__Postgres` and run migrations as a separate step (UC-013).
+
+## Identity: branches (UC-008)
+
+- `POST /branches` with `{ "name": "...", "hours": { "sun": [{ "open": "09:00", "close": "18:00" }] } }` adds a location to the caller's tenant. Days are `mon` to `sun`, times are local `HH:mm`, and a day that is missing or empty is closed. A day may have several intervals that do not overlap. An interval cannot pass midnight.
+- `GET /branches` lists the caller's branches; `GET /branches/{id}` reads one. Another tenant's branch is `404`.
+- A branch name is unique within its tenant (`409`). `identity.branches` has the same forced row-level security as tenants.
+- The tenant comes from the bearer token, as above.
+
+## Identity: sign-in (UC-007)
+
+```bash
+curl -s -X POST localhost:5081/tenants -H 'content-type: application/json' -d '{"name":"Amman Bakery","ownerPhone":"0791234567"}'
+curl -s -X POST localhost:5081/auth/otp/request -H 'content-type: application/json' -d '{"phone":"0791234567"}'
+curl -s -X POST localhost:5081/auth/otp/verify -H 'content-type: application/json' -d '{"phone":"0791234567","code":"<code from the log>"}'
+curl -s localhost:5081/auth/me -H 'Authorization: Bearer <accessToken>'
+```
+
+- In Development the **fake sender** logs the code (`OTP for +9627...: 123456`). There is no SMS delivery yet.
+- `request` answers `202` for any well-formed number, registered or not.
+- A code is six digits, lives five minutes, works once and allows five guesses. A new code retires the previous one. A phone gets at most three codes in ten minutes and ten in 24 hours; past that, `request` still answers `202` and sends nothing.
+- A phone that belongs to several businesses gets a `409` listing them; request a new code and pass `tenantId`.
+- Registration and `/auth/otp/*` allow 30 calls a minute per client address (`429` with `Retry-After`). The counter is per instance.
+- The token is a JWT valid for 12 hours ([ADR-0010](docs/adr/0010-platform-access-tokens.md), proposed).
+
+| Setting | Development | Elsewhere |
+| --- | --- | --- |
+| `Jwt__SigningKey` | placeholder in `appsettings.Development.json` | required, at least 32 bytes, a `change-me` value is refused |
+| `Otp__Sender` | `fake` | `none` (default): no code is delivered, so nobody can sign in. `fake` is refused |
+| `Tenancy__AllowHeader` | `true` | refused |
 
 ## CI
 
@@ -84,7 +113,7 @@ Stop it with `docker compose down`. Add `-v` to drop the data volume.
 dotnet run --project src/Identity
 ```
 
-`GET http://localhost:5081/health` returns the service name. The ports are listed in the layout above and in each project's `Properties/launchSettings.json`. Services do not connect to Postgres yet.
+`GET http://localhost:5081/health` returns the service name. The ports are listed in the layout above and in each project's `Properties/launchSettings.json`. Identity needs Postgres running; the other services do not connect to it yet.
 
 ## Architecture
 
@@ -93,8 +122,7 @@ dotnet run --project src/Identity
 ## Not in this skeleton
 
 - Architecture docs and ADRs (UC-003)
-- Product behavior beyond tenant registration: phone OTP, the gateway auth check, the outbox, App Insights
-- Product behavior: tenants, row-level security, phone OTP, the gateway auth check, the outbox, App Insights
+- Product behavior beyond Identity: SMS delivery, roles and invitations, the gateway auth check, the outbox, App Insights
 - Container images for the .NET services
 - The web and mobile clients (UC-018, UC-019)
 
@@ -103,7 +131,7 @@ dotnet run --project src/Identity
 - **.NET 10 (`net10.0`).** Latest LTS at the time of the skeleton. .NET 8 is out of support.
 - **Solution format is `slnx`.** That is what `dotnet new sln` writes on the .NET 10 SDK.
 - **xUnit** for test projects, with versions centralized in `Directory.Packages.props`.
-- **One local Postgres 18 instance and one database.** No schemas or roles yet. Services are not containerized; Compose is the shared database, and `dotnet run` starts a service.
+- **One local Postgres 18 instance and one database**, with one schema and role per service as they arrive. Services are not containerized; Compose is the shared database, and `dotnet run` starts a service.
 - **Platform is not an HTTP service.** Gateway, Identity, Notifications, Audit, Billing, and Templates are the service projects. Platform cross-cutting code belongs in `Sme.BuildingBlocks`.
 - **HTTP only on localhost.** Dev HTTPS certificates are not required for the skeleton.
 
