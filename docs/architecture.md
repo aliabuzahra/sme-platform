@@ -101,7 +101,7 @@ Clients are not in this repository yet; the cards decide where they live.
 | UC-003 | This document and the ADRs | — |
 | UC-006, UC-009 | Tenants and isolation | §3, §6, ADR-0005 |
 | UC-007, UC-016 | Sign-in, users and roles | §4, ADR-0006 |
-| UC-008 | Branches | §2 (Identity) |
+| UC-008 | Branches with opening hours (built) | §2 (Identity), `README.md` |
 | UC-011 | Gateway and entitlements | §4, ADR-0007 |
 | UC-012 | Outbox and Service Bus | §5, ADR-0003, ADR-0004 |
 | UC-013, UC-014 | Staging and observability | §7, ADR-0008 |

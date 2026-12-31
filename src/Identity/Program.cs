@@ -1,4 +1,5 @@
 using Npgsql;
+using Sme.Identity.Branches;
 using Sme.Identity.Data;
 using Sme.Identity.Tenants;
 
@@ -11,6 +12,7 @@ builder.Services.AddSingleton<NpgsqlDataSource>(_ => NpgsqlDataSource.Create(
     builder.Configuration.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("ConnectionStrings:Postgres is not configured.")));
 builder.Services.AddSingleton<TenantStore>();
+builder.Services.AddSingleton<BranchStore>();
 
 var app = builder.Build();
 
@@ -28,6 +30,7 @@ app.MapGet("/health", () => Results.Ok(new
 }));
 
 app.MapTenantEndpoints();
+app.MapBranchEndpoints();
 
 app.Run();
 

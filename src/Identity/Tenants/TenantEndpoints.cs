@@ -32,11 +32,11 @@ public static class TenantEndpoints
             return Results.Created($"/tenants/{tenant.Id}", tenant);
         });
 
-        app.MapGet("/tenants/{id:guid}", async (Guid id, HttpRequest http, TenantStore store, CancellationToken cancellationToken) =>
+        app.MapGet("/tenants/{id:guid}", async (Guid id, HttpContext context, TenantStore store, CancellationToken cancellationToken) =>
         {
-            if (!Guid.TryParse(http.Headers[TenantHeader].ToString(), out var callerTenantId))
+            if (!CallerTenant.TryResolve(context, out var callerTenantId, out var problem))
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: $"The {TenantHeader} header is required.");
+                return problem!;
             }
 
             var tenant = await store.FindAsync(callerTenantId, id, cancellationToken);

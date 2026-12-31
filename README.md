@@ -50,6 +50,13 @@ The other `tests/<Service>` projects are intentionally empty until a later card 
 - `X-Tenant-Id` is a stand-in until sign-in (UC-007) puts the tenant in a verified token and the Gateway (UC-011) becomes the only caller. It is not authentication; do not expose Identity publicly.
 - In Development the service creates its schema on startup (`Database:MigrateOnStartup`) using the Compose defaults in `appsettings.Development.json`. Other environments set `ConnectionStrings__Postgres` and run migrations as a separate step (UC-013).
 
+## Identity: branches (UC-008)
+
+- `POST /branches` with `{ "name": "...", "hours": { "sun": [{ "open": "09:00", "close": "18:00" }] } }` adds a location to the caller's tenant. Days are `mon` to `sun`, times are local `HH:mm`, and a day that is missing or empty is closed. A day may have several intervals that do not overlap. An interval cannot pass midnight.
+- `GET /branches` lists the caller's branches; `GET /branches/{id}` reads one. Another tenant's branch is `404`.
+- A branch name is unique within its tenant (`409`). `identity.branches` has the same forced row-level security as tenants.
+- The tenant comes from the `X-Tenant-Id` header, as above.
+
 ## CI
 
 GitHub Actions runs on every pull request and every push to `main`. The job is named **Build and test**. It restores, builds, and tests `Sme.Platform.slnx` with the .NET SDK from `global.json`, checks `docker compose config`, starts Postgres with `docker compose up -d --wait`, then runs `docker compose down -v`. The job is limited to 8 minutes.

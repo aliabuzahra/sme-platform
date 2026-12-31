@@ -40,6 +40,28 @@ public static class IdentityDatabase
 
         $"GRANT USAGE ON SCHEMA identity TO {AppRole}",
         $"GRANT SELECT, INSERT ON identity.tenants TO {AppRole}",
+
+        // UC-008: branches. {"mon":[{"open":"09:00","close":"18:00"}]}; a missing day means closed.
+        // The unique index leads with tenant_id, so it also serves the per-tenant list.
+        """
+        CREATE TABLE IF NOT EXISTS identity.branches (
+            id         uuid PRIMARY KEY,
+            tenant_id  uuid NOT NULL REFERENCES identity.tenants (id),
+            name       text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 120),
+            hours      jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(hours) = 'object'),
+            created_at timestamptz NOT NULL DEFAULT now(),
+            UNIQUE (tenant_id, name)
+        )
+        """,
+        "ALTER TABLE identity.branches ENABLE ROW LEVEL SECURITY",
+        "ALTER TABLE identity.branches FORCE ROW LEVEL SECURITY",
+        "DROP POLICY IF EXISTS tenant_isolation ON identity.branches",
+        """
+        CREATE POLICY tenant_isolation ON identity.branches
+            USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+            WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        """,
+        $"GRANT SELECT, INSERT ON identity.branches TO {AppRole}",
     ];
 
     public static async Task MigrateAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)
@@ -50,13 +72,19 @@ public static class IdentityDatabase
         // Two instances starting together must not both create the same objects.
         await ExecuteAsync(connection, transaction, $"SELECT pg_advisory_xact_lock({MigrationLockKey})", cancellationToken);
 
-        await using (var roleExists = new NpgsqlCommand($"SELECT 1 FROM pg_roles WHERE rolname = '{AppRole}'", connection, transaction))
-        {
-            if (await roleExists.ExecuteScalarAsync(cancellationToken) is null)
-            {
-                await ExecuteAsync(connection, transaction, $"CREATE ROLE {AppRole} NOLOGIN", cancellationToken);
-            }
-        }
+        // Roles belong to the whole cluster but the lock above to one database, so another database
+        // migrating at the same moment (the tests do) may create the role first.
+        await ExecuteAsync(connection, transaction, $"""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{AppRole}') THEN
+                    CREATE ROLE {AppRole} NOLOGIN;
+                END IF;
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN
+                NULL;
+            END
+            $$
+            """, cancellationToken);
 
         foreach (var statement in Statements)
         {
